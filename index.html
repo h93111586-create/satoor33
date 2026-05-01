@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>اختبار الجلطة - النسخة المستفزة</title>
+    <style>
+        /* تصميم الهبل والجلطة */
+        :root {
+            --bg-color: #ffde59;
+            --text-color: #333;
+            --primary: #ff007f;
+            --secondary: #00ffcc;
+        }
+
+        * { 
+            box-sizing: border-box; 
+            font-family: 'Comic Sans MS', 'Chalkboard SE', cursive; 
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body, html {
+            margin: 0; padding: 0;
+            width: 100%; height: 100%;
+            overflow: hidden;
+            background-color: var(--bg-color);
+            transition: all 0.3s ease;
+        }
+
+        /* شريط التقدم المجنون */
+        #progress-container {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 10px;
+            background-color: transparent;
+            z-index: 1000;
+        }
+
+        #progress-bar {
+            height: 100%; width: 0%;
+            background: linear-gradient(90deg, red, yellow, green, blue, purple);
+            animation: rainbow 2s linear infinite;
+        }
+
+        @keyframes rainbow { 0% { filter: hue-rotate(0deg); } 100% { filter: hue-rotate(360deg); } }
+
+        /* الحاوية الرئيسية */
+        #game-wrapper {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            width: 100%; height: 100vh;
+            padding: 10px;
+            text-align: center;
+            position: relative;
+        }
+
+        /* البطاقة التي ستستفز اللاعب */
+        .card {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 30px 20px;
+            border-radius: 25px;
+            border: 6px dashed var(--primary);
+            box-shadow: 15px 15px 0px rgba(0,0,0,0.8);
+            width: 100%;
+            max-width: 500px;
+            position: relative;
+            z-index: 10;
+        }
+
+        /* الدعم العرضي والطولي */
+        @media (orientation: landscape) {
+            .card {
+                display: flex;
+                flex-direction: row;
+                align-items: center;
+                max-width: 800px;
+                gap: 20px;
+            }
+            #game-content-wrapper { flex: 1; }
+            #options { grid-template-columns: 1fr !important; }
+        }
+
+        h1#question { 
+            color: #ff0000; 
+            font-size: 1.8rem; 
+            text-shadow: 2px 2px #fff, 4px 4px #000;
+            margin-bottom: 20px;
+        }
+
+        #content-area {
+            font-size: 4rem; 
+            margin: 20px 0;
+            min-height: 80px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-wrap: wrap;
+            position: relative;
+        }
+
+        /* شبكة الأزرار */
+        .options-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            width: 100%;
+        }
+
+        button {
+            padding: 15px;
+            font-size: 1.2rem;
+            border: 4px solid #000;
+            border-radius: 10px;
+            background: var(--bg-color);
+            color: #000;
+            font-weight: 900;
+            cursor: pointer;
+            box-shadow: 5px 5px 0px #000;
+            transition: all 0.1s;
+        }
+
+        button:active {
+            transform: translate(5px, 5px);
+            box-shadow: 0px 0px 0px #000;
+        }
+
+        .correct-fake { background: #2ecc71; } /* زر يبدو صحيحاً لكنه فخ */
+
+        /* حركات مستفزة */
+        .shake-hard { animation: shake 0.3s infinite; }
+        @keyframes shake {
+            0% { transform: translate(2px, 1px) rotate(0deg); }
+            10% { transform: translate(-1px, -2px) rotate(-1deg); }
+            20% { transform: translate(-3px, 0px) rotate(1deg); }
+            30% { transform: translate(0px, 2px) rotate(0deg); }
+            40% { transform: translate(1px, -1px) rotate(1deg); }
+            50% { transform: translate(-1px, 2px) rotate(-1deg); }
+            100% { transform: translate(0px, 0px) rotate(0deg); }
+        }
+
+        .upside-down { transform: rotate(180deg); }
+        .spin-infinite { animation: spin 4s linear infinite; }
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+
+        /* ذبابة إلكترونية تطير في الشاشة وتزعجك */
+        #annoying-fly {
+            position: fixed;
+            font-size: 2rem;
+            z-index: 9999;
+            pointer-events: none; /* لا يمكنك لمسها */
+            animation: flyMove 10s infinite alternate ease-in-out;
+        }
+        @keyframes flyMove {
+            0% { top: 10%; left: 10%; transform: scaleX(1); }
+            25% { top: 80%; left: 90%; transform: scaleX(-1); }
+            50% { top: 50%; left: 50%; transform: scaleX(1); }
+            75% { top: 90%; left: 20%; transform: scaleX(-1); }
+            100% { top: 20%; left: 80%; transform: scaleX(1); }
+        }
+
+        /* شاشة الموت (الخسارة) */
+        #game-over-screen {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: red;
+            color: white;
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10000;
+            padding: 20px;
+            text-align: center;
+        }
+        #game-over-screen h1 { font-size: 4rem; margin: 0; text-shadow: 5px 5px #000; }
+        #game-over-screen p { font-size: 2rem; }
+        
+        .hidden { display: none !important; }
+        
+        /* إعلان وهمي */
+        #fake-ad {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            background: #00ff00;
+            border: 10px solid yellow;
+            padding: 50px;
+            z-index: 500;
+            color: red;
+            font-size: 2rem;
+            font-weight: bold;
+            display: none;
+            box-shadow: 0 0 50px #000;
+        }
+        #fake-ad-close {
+            position: absolute; top: 2px; left: 2px;
+            font-size: 0.8rem; color: #fff; cursor: pointer;
+            padding: 5px;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="progress-container"><div id="progress-bar"></div></div>
+    
+    <div id="annoying-fly">🪰</div>
+
+    <div id="game-over-screen">
+        <h1>غـبـي! 🤡</h1>
+        <p id="insult-text"></p>
+        <button style="background: white; color: red;" onclick="location.reload()">أنا أستحق ذلك، سأعيد من البداية</button>
+    </div>
+
+    <div id="fake-ad" class="shake-hard">
+        !! مبروك لقد ربحت فيروس !!
+        <br><br>اضغط هنا للتحميل
+        <div id="fake-ad-close" onclick="nextLevel()">x</div>
+    </div>
+
+    <div id="game-wrapper">
+        <div id="start-screen" class="card" style="border-color: #00ffcc;">
+            <h1 style="font-size: 3rem; margin-bottom: 0;">اختبار الجلطة</h1>
+            <p style="font-size: 1.5rem;">50% هبل، 50% استفزاز، 100% ستخسر.</p>
+            <div style="font-size: 5rem;" class="shake-hard">🤯</div>
+            <br>
+            <button style="background: var(--primary); color: white; width: 100%; font-size: 1.5rem;" onclick="startGame()">أريد أن أرفع ضغطي 🤬</button>
+        </div>
+
+        <div class="card hidden" id="game-card">
+            <div id="game-content-wrapper">
+                <div id="level-counter" style="position: absolute; top: -15px; right: -15px; background: #000; color: #fff; padding: 10px; border-radius: 50%; border: 3px solid #fff; font-weight: bold;">1</div>
+                <h1 id="question">جاري التحميل...</h1>
+                <div id="content-area"></div>
+                <div class="options-grid" id="options"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const startScreen = document.getElementById('start-screen');
+        const gameCard = document.getElementById('game-card');
+        const questionEl = document.getElementById('question');
+        const optionsEl = document.getElementById('options');
+        const contentArea = document.getElementById('content-area');
+        const progressBar = document.getElementById('progress-bar');
+        const body = document.body;
+        const fakeAd = document.getElementById('fake-ad');
+        const levelCounter = document.getElementById('level-counter');
+
+        let currentLevel = 0;
+        let gameActive = false;
+
+        // إهانات عشوائية عند الخسارة
+        const insults = [
+            "أخي الرضيع الذي لم يولد بعد أذكى منك!",
+            "حتى الذبابة التي تطير في الشاشة تضحك عليك الآن.",
+            "هل تستخدم إصبعك أم أنفك للضغط؟",
+            "أنت لا تحتاج إلى إجابات، أنت تحتاج إلى معجزة.",
+            "لو كان الغباء رجلاً... لجعلك ملكاً عليه!",
+            "شاشتك تبكي من طريقة لعبك.",
+            "لا بأس، ليس الجميع خُلقوا ليفكروا."
+        ];
+
+        // المراحل المجنونة
+        const levels = [
+            { // 1
+                q: "للتأكد أنك لست روبوت، اضغط على الزر الأخضر",
+                setup: () => {
+                    createBtn("أحمر", gameOver, "red");
+                    createBtn("أخضر", gameOver, "blue"); 
+                    createBtn("أزرق", gameOver, "green"); 
+                    createBtn("الزر الأخضر", nextLevel, "gray"); 
+                }
+            },
+            { // 2
+                q: "أين توجد قارة أتلانتس؟",
+                setup: () => {
+                    questionEl.innerHTML = 'أين توجد قارة أتلانتس؟ <span id="hidden-ans" style="opacity:0.01; cursor:pointer;">هنا</span>';
+                    document.getElementById('hidden-ans').onclick = nextLevel;
+                    createBtn("المحيط الأطلسي", gameOver);
+                    createBtn("المحيط الهادي", gameOver);
+                    createBtn("في خيالك", gameOver);
+                    createBtn("تحت السرير", gameOver);
+                }
+            },
+                       { // 3 - مرحلة الصبر (تم تعديلها لتعمل مع المرحلة 4)
+                q: "لا تلمس الشاشة لمدة 4 ثواني",
+                setup: () => {
+                    let t = setTimeout(nextLevel, 4000);
+                    const fail = () => { 
+                        clearTimeout(t); 
+                        // إزالة الفخ بعد الخسارة حتى لا يعطل المحاولات القادمة
+                        document.onmousedown = null;
+                        document.ontouchstart = null;
+                        gameOver(); 
+                    };
+                    // استخدمنا onmousedown بدلاً من addEventListener ليسهل مسحه
+                    document.onmousedown = fail;
+                    document.ontouchstart = fail;
+                }
+            },
+            { // 4 - المرحلة الصادقة (بدون هبل)
+                q: "المرحلة صعبة لكنني حذفتها.. اذهب للمرحلة 5 بسلام 😇",
+                setup: () => {
+                    // أهم سطر: تنظيف "فخ" المرحلة الثالثة تماماً
+                    document.onmousedown = null;
+                    document.ontouchstart = null;
+
+                    levelCounter.style.display = "block";
+                    createBtn("انتقال للمرحلة 5", nextLevel, "#2ecc71");
+                }
+            },
+
+
+            { // 5
+                q: "أمسك الزر!",
+                setup: () => {
+                    optionsEl.style.display = 'block';
+                    const btn = document.createElement('button');
+                    btn.innerText = "اضغطني";
+                    btn.style.position = "absolute";
+                    btn.style.transition = "0.1s";
+                    let jumps = 0;
+                    const move = () => {
+                        if(jumps < 6) {
+                            btn.style.top = Math.random() * 80 + "%";
+                            btn.style.left = Math.random() * 80 + "%";
+                            jumps++;
+                        }
+                    };
+                    btn.ontouchstart = move;
+                    btn.onmouseover = move;
+                    btn.onclick = () => { if(jumps >= 6) nextLevel(); else gameOver(); };
+                    optionsEl.appendChild(btn);
+                }
+            },
+            { // 6
+                q: "السؤال السادس، كم رقم هذه المرحلة؟",
+                setup: () => {
+                    createBtn("6", gameOver);
+                    createBtn("ستة", gameOver);
+                    createBtn("السادسة", gameOver);
+                    createBtn("رقم هذه المرحلة", nextLevel); 
+                }
+            },
+            { // 7
+                q: "أغلق الإعلان المزعج بسرعة!",
+                setup: () => {
+                    fakeAd.style.display = 'block'; 
+                    fakeAd.onclick = (e) => {
+                        if(e.target.id !== 'fake-ad-close') gameOver();
+                    };
+                }
+            },
+            { // 8
+                q: "شاشتك انقلبت! اضغط على السهم المتجه للأعلى",
+                setup: () => {
+                    body.classList.add('upside-down'); 
+                    contentArea.innerHTML = `
+                        <span onclick="gameOver()" style="cursor:pointer; margin: 0 20px;">⬆️</span> 
+                        <span onclick="nextLevel()" style="cursor:pointer; margin: 0 20px;">⬇️</span>
+                    `; 
+                }
+            },
+            { // 9
+                q: "اغسل الشاشة لتجد الزر",
+                setup: () => {
+                    body.classList.remove('upside-down');
+                    contentArea.innerHTML = '<div id="dirt" style="width:100%; height:150px; background: #333; position:absolute; z-index:5;"></div>';
+                    const hiddenBtn = document.createElement('button');
+                    hiddenBtn.innerText = "أنا هنا!";
+                    hiddenBtn.onclick = nextLevel;
+                    hiddenBtn.style.zIndex = 1;
+                    contentArea.appendChild(hiddenBtn);
+                    
+                    let opacity = 1;
+                    const dirt = document.getElementById('dirt');
+                    const clean = () => {
+                        opacity -= 0.1;
+                        dirt.style.opacity = opacity;
+                        if(opacity <= 0) dirt.style.display = 'none';
+                    };
+                    dirt.ontouchmove = clean;
+                    dirt.onmousemove = clean;
+                }
+            },
+            { // 10
+                q: "أيهما أثقل؟",
+                setup: () => {
+                    createBtn("كيلو حديد", gameOver);
+                    createBtn("كيلو قطن", gameOver);
+                    createBtn("نفس الوزن", nextLevel);
+                    createBtn("كرامتك المهدورة في اللعبة", gameOver);
+                }
+            },
+            { // 11
+                q: "انقر على الكلب المخبأ 10 مرات",
+                setup: () => {
+                    let clicks = 0;
+                    contentArea.innerHTML = '🌳 🌲 🌳 🌳 <span id="doggo" style="position:absolute; top:20px; left:20px; font-size:1.5rem; cursor:pointer;">🐕</span> 🌲 🌳';
+                    document.getElementById('doggo').onclick = () => {
+                        clicks++;
+                        if(clicks === 9) document.getElementById('doggo').innerText = "💣"; 
+                        if(clicks === 10) gameOver(); 
+                    };
+                    questionEl.innerHTML = 'انقر على الكلب المخبأ <span onclick="nextLevel()" style="cursor:pointer;">10</span> مرات';
+                }
+            },
+            { // 12
+                q: "اجمع 5 + 5",
+                setup: () => {
+                    createBtn("10", gameOver);
+                    createBtn("عشرة", gameOver);
+                    createBtn("🐟 سمكة", nextLevel); 
+                    createBtn("55", gameOver);
+                }
+            },
+            { // 13
+                q: "احذر! زلزال الشاشة، اضغط على الزر الثابت",
+                setup: () => {
+                    body.classList.add('shake-hard');
+                    optionsEl.style.display = 'block';
+                    for(let i=0; i<5; i++) {
+                        let btn = document.createElement('button');
+                        btn.innerText = "أنا ثابت!";
+                        btn.classList.add('shake-hard');
+                        btn.onclick = gameOver;
+                        btn.style.margin = "5px";
+                        optionsEl.appendChild(btn);
+                    }
+                    questionEl.innerHTML = 'احذر! زلزال الشاشة، اضغط على الزر <span onclick="nextLevel()" style="color:blue; text-decoration:underline; cursor:pointer;">الثابت</span>';
+                }
+            },
+            { // 14
+                q: "صيد الذبابة! (اضغط على الذبابة التي تدور في الشاشة)",
+                setup: () => {
+                    body.classList.remove('shake-hard');
+                    const fly = document.getElementById('annoying-fly');
+                    fly.style.pointerEvents = "auto"; 
+                    fly.onclick = () => {
+                        fly.style.pointerEvents = "none";
+                        nextLevel();
+                    };
+                }
+            },
+            { // 15
+                q: "اختر الإجابة الخاطئة",
+                setup: () => {
+                    createBtn("هذه الإجابة صحيحة", gameOver);
+                    createBtn("1 + 1 = 2", gameOver);
+                    createBtn("السماء زرقاء", gameOver);
+                    createBtn("الإجابة الخاطئة", nextLevel); 
+                }
+            },
+            { // 16
+                q: "افتح القفل",
+                setup: () => {
+                    contentArea.innerHTML = '<div id="lock" style="cursor:pointer;">🔒</div>';
+                    let lastClick = 0;
+                    document.getElementById('lock').onclick = () => {
+                        let now = new Date().getTime();
+                        if(now - lastClick < 400) {
+                            document.getElementById('lock').innerText = "🔓";
+                            setTimeout(nextLevel, 500);
+                        }
+                        lastClick = now;
+                    };
+                }
+            },
+            { // 17
+                q: "أوقف العداد قبل أن يصل للصفر!",
+                setup: () => {
+                    contentArea.innerHTML = '<div id="timer" style="color:red; font-size:5rem;">10</div>';
+                    let t = 10;
+                    let interval = setInterval(() => {
+                        t--;
+                        if(document.getElementById('timer')) document.getElementById('timer').innerText = t;
+                        if(t === 0) { clearInterval(interval); gameOver(); }
+                    }, 500);
+                    questionEl.innerHTML = 'أوقف <span onclick="nextLevel(); clearInterval('+interval+')" style="cursor:pointer; color:blue;">العداد</span> قبل أن يصل للصفر!';
+                }
+            },
+            { // 18
+                q: "أي من هؤلاء ليس فاكهة؟",
+                setup: () => {
+                    createBtn("🍎", gameOver);
+                    createBtn("🍌", gameOver);
+                    createBtn("🍅", gameOver); 
+                    createBtn("🍔", nextLevel); 
+                }
+            },
+            { // 19
+                q: "ظلام دامس! أضئ المصباح",
+                setup: () => {
+                    body.style.background = "#000";
+                    questionEl.style.color = "#000"; 
+                    levelCounter.style.display = "none";
+                    contentArea.innerHTML = '<span id="bulb" style="font-size:5rem; opacity:0.1; cursor:pointer;">💡</span>';
+                    document.getElementById('bulb').onclick = () => {
+                        body.style.background = 'var(--bg-color)'; 
+                        questionEl.style.color = "#ff0000";
+                        levelCounter.style.display = "block";
+                        nextLevel();
+                    };
+                }
+            },
+            { // 20
+                q: "كم عدد الأزرار في هذه الشاشة الآن؟",
+                setup: () => {
+                    createBtn("4", gameOver);
+                    createBtn("5", gameOver);
+                    createBtn("6", gameOver); 
+                    questionEl.innerHTML = 'كم عدد الأزرار في هذه الشاشة الآن؟ <br><span onclick="nextLevel()" style="font-size:1rem; cursor:pointer; color: blue;">(الجواب هو 0)</span>';
+                }
+            },
+            { // 21
+                q: "اضغط لتستمر...",
+                setup: () => {
+                    contentArea.innerHTML = '';
+                    optionsEl.style.display = 'block';
+                    let btn = document.createElement('button');
+                    btn.innerText = "تستمر...";
+                    btn.onclick = nextLevel;
+                    optionsEl.appendChild(btn);
+                    for(let i=0; i<3; i++) {
+                        let fBtn = document.createElement('button');
+                        fBtn.innerText = "اضغط";
+                        fBtn.onclick = gameOver;
+                        optionsEl.appendChild(fBtn);
+                    }
+                }
+            },
+            { // 22
+                q: "حرك المربع إلى الدائرة",
+                setup: () => {
+                    contentArea.innerHTML = `
+                        <div id="square" style="width:50px; height:50px; background:blue; display:inline-block; margin-right:50px;"></div>
+                        <div id="circle" style="width:60px; height:60px; background:red; border-radius:50%; display:inline-block; cursor:pointer;"></div>
+                    `;
+                    questionEl.innerHTML = 'حرك <span onclick="nextLevel()" style="cursor:pointer; color:blue;">المربع</span> إلى الدائرة';
+                    document.getElementById('circle').onclick = gameOver;
+                }
+            },
+            { // 23
+                q: "ما هو نصف 8؟",
+                setup: () => {
+                    createBtn("4", gameOver);
+                    createBtn("0", nextLevel); 
+                    createBtn("3", gameOver); 
+                    createBtn("إجابة أخرى", gameOver);
+                }
+            },
+            { // 24
+                q: "المرحلة ما قبل الأخيرة: هل أنت مستعد للبكاء؟",
+                setup: () => {
+                    createBtn("نعم", nextLevel);
+                    createBtn("لا", nextLevel);
+                    createBtn("ربما", nextLevel);
+                    createBtn("أنا قوي", nextLevel);
+                }
+            },
+            { // 25 (الزعيم)
+                q: "المرحلة النهائية: اضغط على 'فوز' لتربح اللعبة",
+                setup: () => {
+                    body.classList.add('spin-infinite'); 
+                    createBtn("فوز", gameOver); 
+                    createBtn("فـوز", gameOver); 
+                    createBtn("فوز!", gameOver); 
+                    questionEl.innerHTML = "المرحلة النهائية: اضغط على '<span onclick='winGame()' style='cursor:pointer; color:blue;'>فوز</span>' لتربح اللعبة";
+                }
+            }
+        ];
+
+        function createBtn(text, action, bgColor = "") {
+            const btn = document.createElement('button');
+            btn.innerHTML = text;
+            if(bgColor) btn.style.background = bgColor;
+            btn.onclick = action;
+            optionsEl.appendChild(btn);
+        }
+
+        function startGame() {
+            startScreen.classList.add('hidden');
+            gameCard.classList.remove('hidden');
+            gameActive = true;
+            currentLevel = 0;
+            loadLevel();
+        }
+
+        function loadLevel() {
+            if(!gameActive) return;
+
+            body.className = '';
+            body.style.background = 'var(--bg-color)'; 
+            fakeAd.style.display = 'none';
+            optionsEl.style.display = 'grid';
+            optionsEl.innerHTML = '';
+            contentArea.innerHTML = '';
+            
+            document.ontouchstart = null;
+            document.onmousedown = null;
+            document.ontouchmove = null;
+            document.onmousemove = null;
+
+            const level = levels[currentLevel];
+            
+            levelCounter.innerText = currentLevel + 1;
+            progressBar.style.width = ((currentLevel) / levels.length) * 100 + '%';
+
+            questionEl.innerHTML = level.q;
+            
+            const hue = Math.floor(Math.random() * 360);
+            body.style.filter = `hue-rotate(${hue}deg)`;
+
+            level.setup();
+        }
+
+        function nextLevel() {
+            currentLevel++;
+            if (currentLevel < levels.length) {
+                loadLevel();
+            } else {
+                winGame();
+            }
+        }
+
+        function gameOver() {
+            gameActive = false;
+            body.className = '';
+            body.style.filter = 'none';
+            fakeAd.style.display = 'none';
+            
+            const insult = insults[Math.floor(Math.random() * insults.length)];
+            document.getElementById('insult-text').innerText = insult;
+            document.getElementById('game-over-screen').style.display = 'flex';
+        }
+
+        function winGame() {
+            gameActive = false;
+            body.className = '';
+            body.style.filter = 'none';
+            progressBar.style.width = '100%';
+            
+            questionEl.innerHTML = "🏆 مبرووووك! 🏆";
+            contentArea.innerHTML = "👑<br><h3 style='color:#000'>لقد صمدت أمام الجلطة! أنت رسمياً أذكى من 99% من اللاعبين.</h3>";
+            optionsEl.innerHTML = '<button style="background:#2ecc71; color:white; grid-column:span 2;" onclick="location.reload()">العب مرة أخرى لتعذيب نفسك</button>';
+        }
+
+    </script>
+</body>
+</html>
+   body.className = '';
+            body.style.background = 'var(--bg-color)'; 
+            fakeAd.style.display = 'none';
+            optionsEl.style.display = 'grid';
+            optionsEl.innerHTML = '';
+            contentArea.innerHTML = '';
+            
+            document.ontouchstart = null;
+            document.onmousedown = null;
+            document.ontouchmove = null;
+            document.onmousemove = null;
+
+            const level = levels[currentLevel];
+            
+            levelCounter.innerText = currentLevel + 1;
+            progressBar.style.width = ((currentLevel) / levels.length) * 100 + '%';
+
+            questionEl.innerHTML = level.q;
+            
+            const hue = Math.floor(Math.random() * 360);
+            body.style.filter = `hue-rotate(${hue}deg)`;
+
+            level.setup();
+        }
+
+        function nextLevel() {
+            currentLevel++;
+            if (currentLevel < levels.length) {
+                loadLevel();
+            } else {
+                winGame();
+            }
+        }
+
+        function gameOver() {
+            gameActive = false;
+            body.className = '';
+            body.style.filter = 'none';
+            fakeAd.style.display = 'none';
+            
+            const insult = insults[Math.floor(Math.random() * insults.length)];
+            document.getElementById('insult-text').innerText = insult;
+            document.getElementById('game-over-screen').style.display = 'flex';
+        }
+
+        function winGame() {
+            gameActive = false;
+            body.className = '';
+            body.style.filter = 'none';
+            progressBar.style.width = '100%';
+            
+            questionEl.innerHTML = "🏆 مبرووووك! 🏆";
+            contentArea.innerHTML = "👑<br><h3 style='color:#000'>لقد صمدت أمام الجلطة! أنت رسمياً أذكى من 99% من اللاعبين.</h3>";
+            optionsEl.innerHTML = '<button style="background:#2ecc71; color:white; grid-column:span 2;" onclick="location.reload()">العب مرة أخرى لتعذيب نفسك</button>';
+        }
+
+    </script>
+</body>
+</html>
